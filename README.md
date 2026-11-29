@@ -28,11 +28,12 @@ pip install -r requirements.txt     # numpy, pandas, matplotlib, torch, scikit-l
 ## Samples and k-fold cross-validation (`common.py`)
 
 * Normal and attack file are merged; min-max normalisation over both files.
-* A sample is a window of `--M` (10) readings. Normal windows: non-overlapping, gap-free, from the normal
+* A sample is a window of `--M` (5) readings, windows never overlap. Normal windows: gap-free, from the normal
   file and the attack-free part of the attack file; `--normal-windows` (4000) of them, evenly spread.
 * Attack type = one attack block of the attack file (14 per year).
-* Folds are contiguous in time. Every attack block is cut into k row chunks and the windows of a chunk
-  (step `--attack-step`, 1 = sliding) stay inside it, so no window belongs to two folds. Every attack type
+* Folds are contiguous in time within each file (every fold has normal windows from the normal and the
+  attack file). Every attack block is cut into k row chunks and the windows of a chunk
+  stay inside it, so no window belongs to two folds. Every attack type
   gets the same number of windows per fold (limited by the shortest attack, 88 s).
 * Iteration f: test = normal fold f + attack fold f of **all** types; train = the other normal folds +
   the other folds of the training attack types:
@@ -53,7 +54,7 @@ Output `results/s3_pca/<year>/`: `pca_beta<β>_{train,test}.csv.gz` (row, time, 
 Takes ~20 min per year (1.2M rows in plain Python); the covariance is cached in `data/cache/cov_<year>.pkl`,
 so later runs (other `--beta` / `--components`) only redo Jacobi + projection.
 
-## Task 2 b) – `python toolbox.py -s s3-features [--models dense_relu lstm_tanh] [--epochs 10] [--k 8]`
+## Task 2 b) – `python toolbox.py -s s3-features [--models dense_relu lstm_tanh] [--epochs 50] [--k 8]`
 
 The sheet 2 VAE is trained per scenario and fold on the training windows: reconstruction (KLD) decoder in
 scenario 1 (only normal data), classification decoder in scenarios 2 and 3. Features = encoder mean.
@@ -66,5 +67,5 @@ attack_type, f0, f1, …`.
 ## Task 2 c/d) – `python toolbox.py -s s3-classify --scenario 1|2|3 --clf <clf> --features <source>`
 
 Trains on `fold<f>_train.csv`, prints `ATTACK` / `no attack` for every test window, then the metrics per
-fold, overall and per attack type. Classifiers that do not fit the scenario are rejected.
+fold and overall. Classifiers that do not fit the scenario are rejected.
 Output `results/s3_classify/<year>_M<M>_k<k>/scenario<s>_<source>_<clf>/`: `decisions.csv`, `metrics.json`.

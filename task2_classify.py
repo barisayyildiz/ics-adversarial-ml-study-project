@@ -24,20 +24,20 @@ BINARY = ("svm", "rf", "knn")                  # need attacks in the training da
 VALID = {1: ONE_CLASS, 2: BINARY, 3: BINARY}
 
 
-def make(clf, a):
+def make(clf):
     """classifier name -> sklearn model (features standardised on the training data first)."""
     if clf == "ocsvm":
-        model = OneClassSVM(nu=a.contamination, gamma="scale")
+        model = OneClassSVM()
     elif clf == "elliptic":
-        model = EllipticEnvelope(contamination=a.contamination, random_state=0)
+        model = EllipticEnvelope(random_state=0)
     elif clf == "lof":
-        model = LocalOutlierFactor(n_neighbors=a.neighbours, novelty=True, contamination=a.contamination)
+        model = LocalOutlierFactor(novelty=True)
     elif clf == "svm":
         model = SVC(class_weight="balanced")
     elif clf == "rf":
-        model = RandomForestClassifier(n_estimators=a.trees, class_weight="balanced", random_state=0, n_jobs=-1)
+        model = RandomForestClassifier(class_weight="balanced", random_state=0, n_jobs=-1)
     else:
-        model = KNeighborsClassifier(n_neighbors=a.neighbours)
+        model = KNeighborsClassifier()
     return make_pipeline(StandardScaler(), model)
 
 
@@ -79,10 +79,7 @@ def parser():
                     help="feature folder written by s3-features, e.g. vae_dense_relu")
     ap.add_argument("--year", type=int, default=2017, choices=(2017, 2019))
     ap.add_argument("--k", type=int, default=8, help="number of folds (as used for the features)")
-    ap.add_argument("--M", type=int, default=10, help="readings per window (as used for the features)")
-    ap.add_argument("--contamination", type=float, default=0.01, help="one-class: expected share of outliers (nu)")
-    ap.add_argument("--neighbours", type=int, default=5, help="k of k-NN and LOF")
-    ap.add_argument("--trees", type=int, default=100, help="trees of the random forest")
+    ap.add_argument("--M", type=int, default=5, help="readings per window (as used for the features)")
     return ap
 
 
@@ -98,13 +95,13 @@ def main(argv=None):
 
     out = f"{OUT}/{a.year}_M{a.M}_k{a.k}/scenario{a.scenario}_{a.features}_{a.clf}"
     os.makedirs(out, exist_ok=True)
-    all_y, all_pred, all_type, per_fold = [], [], [], []
+    all_y, all_pred, per_fold = [], [], []
     with open(f"{out}/decisions.csv", "w") as f:
         f.write("fold,window,source,first_row,time,label,attack_type,prediction\n")
         for fold in range(1, a.k + 1):
             _, x_train, y_train = common.read_features(f"{src}/fold{fold}_train.csv")
             info, x_test, y_test = common.read_features(f"{src}/fold{fold}_test.csv")
-            model = make(a.clf, a)
+            model = make(a.clf)
             if a.clf in ONE_CLASS:
                 model.fit(np.array(x_train))
             else:
@@ -122,24 +119,15 @@ def main(argv=None):
             print(f"fold {fold}: {line(m)}")
             all_y += y_test
             all_pred += pred
-            all_type += [int(i["attack_type"]) for i in info]
 
     total = counts(all_y, all_pred)
-    detected = {}                                   # attack type -> [windows detected, windows]
-    for t, p in zip(all_type, all_pred):
-        if t >= 0:
-            detected.setdefault(t, [0, 0])
-            detected[t][0] += p
-            detected[t][1] += 1
     print(f"\n== {a.clf} on {a.features}, scenario {a.scenario}, {a.k} folds")
     for m in per_fold:
         print(f"fold {m['fold']}: {line(m)}")
     print(f"all  : {line(total)}")
-    for t in sorted(detected):
-        print(f"attack type {t:2d}: {detected[t][0]}/{detected[t][1]} windows detected")
     with open(f"{out}/metrics.json", "w") as f:
         json.dump({"scenario": a.scenario, "clf": a.clf, "features": a.features, "all": total,
-                   "folds": per_fold, "attack_types": detected}, f, indent=1)
+                   "folds": per_fold}, f, indent=1)
     print(f"results in {out}/")
 
 

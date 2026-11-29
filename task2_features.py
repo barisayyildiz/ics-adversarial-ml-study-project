@@ -63,13 +63,12 @@ def parser():
     ap.add_argument("--year", type=int, default=2017, choices=(2017, 2019))
     ap.add_argument("--scenario", type=int, nargs="+", default=[1, 2, 3], choices=(1, 2, 3))
     ap.add_argument("--k", type=int, default=8, help="number of folds of the cross-validation")
-    ap.add_argument("--M", type=int, default=10, help="readings per window (sample)")
+    ap.add_argument("--M", type=int, default=5, help="readings per window (sample)")
     ap.add_argument("--normal-windows", type=int, default=4000, help="normal windows used (spread over all normal data)")
-    ap.add_argument("--attack-step", type=int, default=1, help="step between two attack windows (1 = sliding)")
     ap.add_argument("--models", nargs="+", default=["dense_relu", "lstm_tanh"],
                     help="VAEs as layer_activation, layer: dense|conv|lstm, activation: relu|tanh|leakyrelu")
     ap.add_argument("--features", type=int, default=8, help="number of features after encoding")
-    ap.add_argument("--epochs", type=int, default=10)
+    ap.add_argument("--epochs", type=int, default=50)
     ap.add_argument("--hidden", type=int, default=256, help="width of the first hidden layer (best in sheet 2)")
     ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--batch", type=int, default=256)
@@ -83,7 +82,7 @@ def main(argv=None):
         layer, _, act = m.partition("_")
         if layer not in vae.LAYERS or act not in vae.ACTS:
             raise SystemExit(f"unknown VAE {m}, use layer_activation, e.g. dense_relu, conv_tanh, lstm_leakyrelu")
-    d, normal_folds, attack_folds, windows = common.load_folds(a.year, a.M, a.k, a.normal_windows, a.attack_step)
+    d, normal_folds, attack_folds, windows = common.load_folds(a.year, a.M, a.k, a.normal_windows)
 
     for scenario in a.scenario:
         decoder = DECODER[scenario]

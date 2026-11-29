@@ -354,9 +354,9 @@ def attack_blocks(y):
     return blocks
 
 
-def make_folds(d, M, k, n_normal, attack_step=1):
+def make_folds(d, M, k, n_normal):
     """-> (normal_folds, attack_folds): normal_folds[f] = [sample], attack_folds[type][f] = [sample].
-    Folds are contiguous in time. Every fold of every attack type has the same number of samples."""
+    Folds are contiguous in time within each file. Every fold of every attack type has the same number of samples."""
     y = d["attack_y"]
 
     # normal: non-overlapping gap-free windows of the normal file + the attack-free ones of the attack file
@@ -372,10 +372,16 @@ def make_folds(d, M, k, n_normal, attack_step=1):
     if n_normal < len(normal):                        # every j-th window, keeps the time order
         step = len(normal) / n_normal
         normal = [normal[int(i * step)] for i in range(n_normal)]
-    size = len(normal) // k
-    normal_folds = [normal[f * size:(f + 1) * size] for f in range(k)]
+    # every fold gets a contiguous part of the normal file AND of the attack file, so normal windows
+    # from the attack days are in every fold (otherwise they all end up in the last fold)
+    normal_folds = [[] for f in range(k)]
+    for src in ("normal", "attack"):
+        part = [s for s in normal if s[0] == src]
+        size = len(part) // k
+        for f in range(k):
+            normal_folds[f] += part[f * size:(f + 1) * size]
 
-    # attacks: every block is cut into k row chunks, sliding windows inside a chunk
+    # attacks: every block is cut into k row chunks, non-overlapping windows inside a chunk
     # (so no window has rows in two folds)
     starts = []                                       # starts[type][f] = [first rows]
     for first, last in attack_blocks(y):
@@ -384,7 +390,7 @@ def make_folds(d, M, k, n_normal, attack_step=1):
         for f in range(k):
             a = first + f * rows // k
             b = first + (f + 1) * rows // k           # end of the chunk (exclusive)
-            per_fold.append(list(range(a, b - M + 1, attack_step)))
+            per_fold.append(list(range(a, b - M + 1, M)))
         starts.append(per_fold)
     n = min(len(chunk) for per_fold in starts for chunk in per_fold)
     if n == 0:
@@ -407,16 +413,33 @@ def scenario_types(scenario, fold, n_types):
 
 def split(normal_folds, attack_folds, scenario, fold):
     """-> (train samples, test samples) of one cross-validation iteration."""
-    train = [s for f, part in enumerate(normal_folds) if f != fold for s in part]
+    train = []
+    # normal: every fold except the test fold
+    for f in range(len(normal_folds)):
+        if f == fold:
+            continue
+        for s in normal_folds[f]:
+            train.append(s)
+    # attacks: only the training attack types of this scenario, every fold except the test fold
     for t in scenario_types(scenario, fold, len(attack_folds)):
-        train += [s for f, part in enumerate(attack_folds[t]) if f != fold for s in part]
-    test = list(normal_folds[fold])
-    for per_fold in attack_folds:                     # all attack types in every test set
-        test += per_fold[fold]
+        for f in range(len(attack_folds[t])):
+            if f == fold:
+                continue
+            for s in attack_folds[t][f]:
+                train.append(s)
+
+    test = []
+    # normal: the test fold
+    for s in normal_folds[fold]:
+        test.append(s)
+    # attacks: the test fold of all attack types
+    for t in range(len(attack_folds)):
+        for s in attack_folds[t][fold]:
+            test.append(s)
     return train, test
 
 
-def load_folds(year, M, k, n_normal, attack_step):
+def load_folds(year, M, k, n_normal):
     """-> (d, normal_folds, attack_folds, windows); windows[sample] = M rows of normalised readings.
     Min-max normalisation over the merged normal + attack file (some columns, e.g. 2_MCV_007_CO,
     are almost constant in the normal file and would reach values of 100+ otherwise)."""
@@ -427,7 +450,7 @@ def load_folds(year, M, k, n_normal, attack_step):
         b = max(max(d["normal"][c]), max(d["attack"][c]))
         lo.append(a)
         rng.append(b - a if b != a else 1.0)
-    normal_folds, attack_folds = make_folds(d, M, k, n_normal, attack_step)
+    normal_folds, attack_folds = make_folds(d, M, k, n_normal)
     samples = [s for part in normal_folds for s in part]
     samples += [s for per_fold in attack_folds for part in per_fold for s in part]
     print(f"WADI {year}: {len(samples)} windows of M={M}, k={k} folds, "
