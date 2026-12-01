@@ -1,4 +1,4 @@
-"""Task 2 b): VAE features (sheet 2 VAE) for every k-fold train/test pair; recon decoder in scenario 1, classify in 2 and 3.
+"""Task 2 b: features from the sheet 2 VAEs for every train/test pair of the k folds.
 
 usage: python toolbox.py -s s3-features [--year 2017] [--scenario 1 2 3] [--k 8] [--models dense_relu lstm_tanh] [--epochs 10]
 """
@@ -12,26 +12,26 @@ import common
 import sheet2_task3 as vae
 
 OUT = "results/s3_features"
-DECODER = {1: "recon", 2: "classify", 3: "classify"}     # scenario 1 has no attacks to classify
+# scenario 1 has no attacks in training, so there is nothing to classify
+DECODER = {1: "recon", 2: "classify", 3: "classify"}
 SEED = 0
 
 
 def to_tensors(windows, samples):
-    """samples -> (windows [m, M, n], labels [m]) as tensors."""
     x = torch.tensor([windows[s] for s in samples], dtype=torch.float32)
     y = torch.tensor([int(s[2] >= 0) for s in samples], dtype=torch.long)
     return x, y
 
 
 def train_vae(model_name, x, y, decoder, a):
-    """model_name 'layer_act', training windows -> trained VAE."""
     layer, act = model_name.split("_")
     torch.manual_seed(SEED)
     rnd = random.Random(SEED)
     model = vae.VAE(layer, act, a.M, x.shape[2], a.features, a.hidden)
     opt = torch.optim.Adam(model.parameters(), lr=a.lr)
     class_w = None
-    if decoder == "classify":         # attacks are rare -> weight the classes by inverse frequency
+    if decoder == "classify":
+        # there are much less attack windows, so weight the classes
         labels = y.tolist()
         class_w = torch.tensor([len(labels) / (2 * max(labels.count(c), 1)) for c in (0, 1)])
     for epoch in range(a.epochs):
@@ -48,7 +48,7 @@ def train_vae(model_name, x, y, decoder, a):
 
 
 def encode(model, x):
-    """windows -> [encoder mean mu per window]."""
+    """The encoder mean (mu) of every window is used as its feature vector."""
     model.eval()
     feats = []
     with torch.no_grad():
@@ -58,7 +58,6 @@ def encode(model, x):
 
 
 def parser():
-    """-> command line parser of this task."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--year", type=int, default=2017, choices=(2017, 2019))
     ap.add_argument("--scenario", type=int, nargs="+", default=[1, 2, 3], choices=(1, 2, 3))
@@ -76,7 +75,6 @@ def parser():
 
 
 def main(argv=None):
-    """Per scenario, fold and VAE: train on the training windows, write the features of train and test."""
     a = parser().parse_args(argv)
     for m in a.models:
         layer, _, act = m.partition("_")

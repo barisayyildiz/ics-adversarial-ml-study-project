@@ -335,12 +335,12 @@ def save_csv(table, path, start=datetime(2017, 10, 10)):
     df.to_csv(path, index=False, float_format="%.6g")
 
 
-# =================================================== sheet 3: samples, k-fold cross-validation, scenarios
-# A sample is one window of M readings: (src, first_row, attack type) with src = "normal" | "attack"
-# (the WADI file) and attack type -1 = no attack, 0, 1, ... = index of the attack block in the attack file.
+# ---- sheet 3
+# A sample is one window of M readings: (src, first_row, attack_type). src is "normal" or "attack"
+# (which WADI file), attack_type is -1 for normal windows, otherwise the index of the attack block.
 
 def attack_blocks(y):
-    """[0/1 labels] -> [(first, last)] of every attack block; block i = attack type i."""
+    """Start and end row of every attack block in the labels; block i is attack type i."""
     blocks = []
     start = None
     for t, label in enumerate(y):
@@ -355,11 +355,11 @@ def attack_blocks(y):
 
 
 def make_folds(d, M, k, n_normal):
-    """-> (normal_folds, attack_folds): normal_folds[f] = [sample], attack_folds[type][f] = [sample].
-    Folds are contiguous in time within each file. Every fold of every attack type has the same number of samples."""
+    """Splits the windows into k folds that are contiguous in time.
+    normal_folds[f] is a list of samples, attack_folds[type][f] too (same length for every type and fold)."""
     y = d["attack_y"]
 
-    # normal: non-overlapping gap-free windows of the normal file + the attack-free ones of the attack file
+    # normal windows: from the normal file and the attack free parts of the attack file, no overlap, no gaps
     normal = []
     for src in ("normal", "attack"):
         ts = d[src + "_ts"]
@@ -369,11 +369,11 @@ def make_folds(d, M, k, n_normal):
             if src == "attack" and max(y[s:s + M]) == 1:
                 continue
             normal.append((src, s, -1))
-    if n_normal < len(normal):                        # every j-th window, keeps the time order
+    if n_normal < len(normal):
+        # take every step-th window so they stay in time order
         step = len(normal) / n_normal
         normal = [normal[int(i * step)] for i in range(n_normal)]
-    # every fold gets a contiguous part of the normal file AND of the attack file, so normal windows
-    # from the attack days are in every fold (otherwise they all end up in the last fold)
+    # split both files separately, otherwise all normal windows of the attack file end up in the last fold
     normal_folds = [[] for f in range(k)]
     for src in ("normal", "attack"):
         part = [s for s in normal if s[0] == src]
@@ -381,29 +381,30 @@ def make_folds(d, M, k, n_normal):
         for f in range(k):
             normal_folds[f] += part[f * size:(f + 1) * size]
 
-    # attacks: every block is cut into k row chunks, non-overlapping windows inside a chunk
-    # (so no window has rows in two folds)
-    starts = []                                       # starts[type][f] = [first rows]
+    # attack windows: cut every attack block into k chunks and take windows inside a chunk,
+    # so a window never has rows in two folds
+    starts = []
     for first, last in attack_blocks(y):
         rows = last - first + 1
         per_fold = []
         for f in range(k):
             a = first + f * rows // k
-            b = first + (f + 1) * rows // k           # end of the chunk (exclusive)
+            b = first + (f + 1) * rows // k
             per_fold.append(list(range(a, b - M + 1, M)))
         starts.append(per_fold)
     n = min(len(chunk) for per_fold in starts for chunk in per_fold)
     if n == 0:
         raise SystemExit(f"the shortest attack is too short for k={k} folds of windows with M={M}")
+    # n windows from every chunk, spread over the chunk
     attack_folds = []
-    for t, per_fold in enumerate(starts):             # n samples per fold, evenly spread over the chunk
+    for t, per_fold in enumerate(starts):
         attack_folds.append([[("attack", chunk[int(i * len(chunk) / n)], t) for i in range(n)]
                              for chunk in per_fold])
     return normal_folds, attack_folds
 
 
 def scenario_types(scenario, fold, n_types):
-    """-> attack types in the training data: 1 none, 2 half of them, 3 exactly one (rotating with the fold)."""
+    """Attack types used for training: scenario 1 none, 2 half of them, 3 one (changes with the fold)."""
     if scenario == 1:
         return []
     if scenario == 2:
@@ -412,15 +413,14 @@ def scenario_types(scenario, fold, n_types):
 
 
 def split(normal_folds, attack_folds, scenario, fold):
-    """-> (train samples, test samples) of one cross-validation iteration."""
+    """Train and test samples of one cross-validation iteration."""
     train = []
-    # normal: every fold except the test fold
     for f in range(len(normal_folds)):
         if f == fold:
             continue
         for s in normal_folds[f]:
             train.append(s)
-    # attacks: only the training attack types of this scenario, every fold except the test fold
+    # only the attack types of this scenario go into training
     for t in scenario_types(scenario, fold, len(attack_folds)):
         for f in range(len(attack_folds[t])):
             if f == fold:
@@ -428,11 +428,10 @@ def split(normal_folds, attack_folds, scenario, fold):
             for s in attack_folds[t][f]:
                 train.append(s)
 
+    # test: the test fold of the normal data and of every attack type
     test = []
-    # normal: the test fold
     for s in normal_folds[fold]:
         test.append(s)
-    # attacks: the test fold of all attack types
     for t in range(len(attack_folds)):
         for s in attack_folds[t][fold]:
             test.append(s)
@@ -440,9 +439,9 @@ def split(normal_folds, attack_folds, scenario, fold):
 
 
 def load_folds(year, M, k, n_normal):
-    """-> (d, normal_folds, attack_folds, windows); windows[sample] = M rows of normalised readings.
-    Min-max normalisation over the merged normal + attack file (some columns, e.g. 2_MCV_007_CO,
-    are almost constant in the normal file and would reach values of 100+ otherwise)."""
+    """Loads a year, builds the folds and the normalised windows (windows[sample] = M rows).
+    Min/max are taken over both files together, some columns (e.g. 2_MCV_007_CO) are almost
+    constant in the normal file and would get values above 100 otherwise."""
     d = load_year(year)
     lo, rng = [], []
     for c in d["cols"]:
@@ -465,12 +464,11 @@ def load_folds(year, M, k, n_normal):
 
 
 def features_dir(root, year, M, k, scenario, source):
-    """-> folder of the feature files of one scenario / feature source (pca_beta0.998, vae_dense_relu, ...)."""
     return os.path.join(root, f"{year}_M{M}_k{k}", f"scenario{scenario}", source)
 
 
 def write_features(path, d, samples, feats):
-    """samples, [feature vector per sample] -> CSV: window, source, first_row, time, label, attack_type, f0, ..."""
+    """One line per sample: window, source, first_row, time, label, attack_type, f0, f1, ..."""
     with open(path, "w") as f:
         f.write("window,source,first_row,time,label,attack_type," + ",".join(f"f{i}" for i in range(len(feats[0]))) + "\n")
         for i, ((src, first, t), x) in enumerate(zip(samples, feats)):
@@ -480,7 +478,7 @@ def write_features(path, d, samples, feats):
 
 
 def read_features(path):
-    """CSV of write_features -> (info dicts, [feature vector], [0/1 label])."""
+    """Reads a file of write_features, returns (info, features, labels)."""
     info, x, y = [], [], []
     with open(path) as f:
         for row in csv.DictReader(f):
