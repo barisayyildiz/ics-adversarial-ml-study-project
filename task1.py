@@ -50,10 +50,9 @@ def jacobi_eigen(matrix, max_steps=100000):
         if a[p][q] ** 2 <= 1e-24 * diag:
             break
         # rotation that sets a[p][q] to 0
-        theta = (a[q][q] - a[p][p]) / (2 * a[p][q])
-        t = (1.0 if theta >= 0 else -1.0) / (abs(theta) + math.sqrt(theta * theta + 1))
-        c = 1 / math.sqrt(t * t + 1)
-        s = t * c
+        # tan(2*phi) = 2*a_pq / (a_qq - a_pp), atan2 avoids dividing by zero
+        phi = 0.5 * math.atan2(2 * a[p][q], a[q][q] - a[p][p])
+        c, s = math.cos(phi), math.sin(phi)
         # a = J^T a J, v = v J
         for k in range(n):
             akp, akq = a[k][p], a[k][q]
