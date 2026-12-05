@@ -1,4 +1,4 @@
-# Study Project – Part III: Feature Generation & Detection Methods (WADI)
+# Study Project – Part IV: Comparison of Detection Methods (WADI)
 
 ## Setup
 
@@ -6,64 +6,58 @@
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 ./decompress.sh
-```
-
-### Helpers
-
-```
-cat > ~/.nanorc << 'EOF'
-set tabsize 4
-set tabstospaces
-bind M-m comment main
-EOF
-
-python -m pydoc -b
-
-setxkbmap tr
-gsettings set org.gnome.desktop.input-sources sources "[('xkb', 'tr'), ('xkb', 'de')]"
+./run_all.sh 2017          # every experiment + plots, logs in logs/
 ```
 
 ## Toolbox – `python toolbox.py -h | -s <mode> [parameters]`
 
+Modes of sheets 1–3 as before (`s1-*`, `s2-*`, `s3-*`), new:
+
 | mode | content | file |
 |---|---|---|
-| `s1-statistics` | sheet 1, task 1 | `sheet1/T1.py` |
-| `s1-similarity` | sheet 1, task 2 | `sheet1/T2.py` |
-| `s1-oversampling` | sheet 1, task 3 | `sheet1/T3.py` |
-| `s2-statistics` | sheet 2, task 1 | `sheet2_task1.py` |
-| `s2-detection` | sheet 2, task 2 | `sheet2_task2.py` |
-| `s2-vae` | sheet 2, task 3 | `sheet2_task3.py` |
-| `s3-pca` | sheet 3, task 1 | `task1.py` |
-| `s3-features` | sheet 3, task 2 b | `task2_features.py` |
-| `s3-classify` | sheet 3, task 2 c/d | `task2_classify.py` |
+| `s4-features` | tasks 1/3: PCA + VAE features per scenario and fold, task 2 c (feature generation) | `features.py` |
+| `s4-classify` | tasks 1 a–c, 3 a–f: classifiers, task 2 a (importance), 2 c (train/test) | `classify.py` |
+| `s4-detection` | task 1 d/e: CUSUM / EWMA | `detection.py` |
+| `s4-plots` | plots of tasks 1/3, task 2 a–c | `plots.py` |
 
-Results are written to `results/`: [sheet 3 results](https://www.b-tu.de/owncloud/s/jm3LH2K9EFR8W9F).
+## Folds (`common.split_val`)
 
-## Folds (`common.py`)
+Folds of sheet 3 (k = 8, windows of M = 5 readings). Iteration f: test = fold f, validation = fold f+1, train = the other 6 folds.
+Hyper-parameters are chosen by the F1 on the validation fold, the final model is fitted on the train folds.
 
-* Normal and attack file are merged and min-max normalised together.
-* A sample is a window of `--M` (5) readings, windows don't overlap. Attack type = one attack block (14 per year).
-* Folds are contiguous in time. Every attack block is cut into k chunks, so no window is in two folds,
-  and every attack type has the same number of windows per fold.
-* Iteration f: test = fold f of the normal data and of all attack types; train = the other folds.
+| scenario | attack types in training | validation attacks | classifiers |
+|---|---|---|---|
+| 1 | none | all types (only for the parameter search) | `ocsvm`, `elliptic`, `lof`, `cusum`, `ewma` |
+| 2 | half | the training types | `svm`, `rf`, `knn` |
+| 3 | one | the training type | `svm`, `rf`, `knn` |
 
-| scenario | attack types in training | classifiers |
-|---|---|---|
-| 1 | none | `ocsvm`, `elliptic`, `lof` |
-| 2 | half (f, …, f+6 mod 14) | `svm`, `rf`, `knn` |
-| 3 | one (f mod 14) | `svm`, `rf`, `knn` |
+## Features – `-s s4-features [--beta 0.895] [--vae dense_relu] [--epochs 50]`
 
-## Task 1 – `-s s3-pca [--year 2017] [--beta 0.998 0.895 0.879] [--components K]`
+PCA (sheet 3, covariance + Jacobi on all rows of the training windows of the fold, window = mean of its projected rows)
+and VAE (sheet 3, encoder mean, recon decoder in scenario 1, classify in 2 and 3), both fitted on the real training windows.
+Per fold: `fold<f>_{train,val,test,train_syn,test_syn}.csv` in `results/s4_features/<year>_M5_k8/scenario<s>/<source>/`.
 
-Plain Python covariance, Jacobi eigen decomposition and projection; train = normal file, test = attack file.
-Output `results/s3_pca/<year>/`. The covariance is cached in `data/cache/cov_<year>.pkl`.
+* `train_syn`: one over-sampled window per training window (sheet 1 over-sampler, k = 5 Manhattan neighbours of the
+  same attack type, sensors interpolated, actuators copied), replaces the real training data.
+* `test_syn`: the normal test windows replaced by over-sampled ones (k = 5 neighbours among the normal test windows).
 
-## Task 2 b – `-s s3-features [--models dense_relu lstm_tanh] [--epochs 50] [--k 8]`
+## Experiments – `-s s4-classify --scenario s --clf c --features f --synthetic none|train|test`, `-s s4-detection --method cusum|ewma --synthetic none|train`
 
-Sheet 2 VAE per scenario and fold (recon decoder in scenario 1, classify in 2 and 3), features = encoder mean.
-Output `results/s3_features/<year>_M<M>_k<k>/scenario<s>/vae_<model>/fold<f>_{train,test}.csv`.
+| `--synthetic` | sheet item |
+|---|---|
+| `none` | task 1 a–c (classify), d (detection) |
+| `train` | task 3 a–c (classify), task 1 e (detection) |
+| `test` | task 3 d–f (classify) |
 
-## Task 2 c/d – `-s s3-classify --scenario 1|2|3 --clf <clf> --features <source>`
+CUSUM / EWMA: rows of the windows one after another, parameters per sensor and τ as in sheet 2 on the normal
+validation windows; a test window is an attack when one of its rows is above τ.
 
-Prints `ATTACK` / `no attack` per test window and the metrics per fold.
-Output `results/s3_classify/<year>_M<M>_k<k>/scenario<s>_<source>_<clf>/`.
+Output `results/s4_experiments/<year>_M5_k8/<synthetic>/scenario<s>_<features>_<clf>/`: `predictions.csv` (every
+fold and test window), `metrics.json` (chosen parameters, precision / recall per fold and overall),
+`importance.csv` (permutation importance: F1 drop on the test fold, mean over the folds), `resources.csv`.
+
+## Plots – `-s s4-plots`
+
+`results/s4_plots/<year>_M5_k8/`: `scores_*.png` + `scores.csv` (precision / recall), `importance_*.png` (task 2 a),
+`venn_*.png` (task 2 b, errors of the classifiers per scenario and feature set), `resources_*.png` + `resources.csv`
+(task 2 c, runtime and peak memory growth of the process per phase, Linux `/proc/self`).
