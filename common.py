@@ -1,9 +1,10 @@
-"""Shared WADI helpers (sheets 2 and 3). table = {col: array('f')}, one value per second; timestamps = int seconds since 1970."""
+"""Shared WADI helpers (sheets 2 to 4). table = {col: array('f')}, one value per second; timestamps = int seconds since 1970."""
 import csv
 import multiprocessing
 import os
 import pickle
 import random
+import time
 from array import array
 from datetime import datetime, timedelta
 
@@ -472,7 +473,9 @@ def write_features(path, d, samples, feats):
     with open(path, "w") as f:
         f.write("window,source,first_row,time,label,attack_type," + ",".join(f"f{i}" for i in range(len(feats[0]))) + "\n")
         for i, ((src, first, t), x) in enumerate(zip(samples, feats)):
-            time = format_seconds(d[src + "_ts"][first])
+            time = "-"                                   # synthetic windows have no time stamp
+            if src in ("normal", "attack"):
+                time = format_seconds(d[src + "_ts"][first])
             f.write(f"{i},{src},{first + 1},{time},{int(t >= 0)},{t},"
                     + ",".join(f"{v:.6g}" for v in x) + "\n")
 
@@ -486,3 +489,119 @@ def read_features(path):
             x.append([float(v) for key, v in row.items() if key.startswith("f") and key != "first_row"])
             y.append(int(row["label"]))
     return info, x, y
+
+
+# ---- sheet 4
+
+def split_val(normal_folds, attack_folds, scenario, fold):
+    """Like split, but fold (fold + 1) % k leaves the training data and becomes the validation set.
+    Validation attacks: all types in scenario 1, the training types in scenarios 2 and 3."""
+    k = len(normal_folds)
+    v = (fold + 1) % k
+    types = scenario_types(scenario, fold, len(attack_folds))
+    val_types = types
+    if scenario == 1:
+        val_types = list(range(len(attack_folds)))
+
+    train = []
+    for f in range(k):
+        if f == fold or f == v:
+            continue
+        train += normal_folds[f]
+        for t in types:
+            train += attack_folds[t][f]
+    val = list(normal_folds[v])
+    for t in val_types:
+        val += attack_folds[t][v]
+    test = list(normal_folds[fold])
+    for t in range(len(attack_folds)):
+        test += attack_folds[t][fold]
+    return train, val, test
+
+
+def windows_table(windows, samples, cols):
+    """All rows of the windows one after another -> table {col: array('d')}."""
+    table = {}
+    for c in cols:
+        table[c] = array("d")
+    for s in samples:
+        for row in windows[s]:
+            for j, c in enumerate(cols):
+                table[c].append(row[j])
+    return table
+
+
+def oversample_windows(windows, samples, cols, k=5, seed=0):
+    """Over-sampler of sheet 1 on windows: one synthetic window per sample, sensors interpolated towards one
+    of the k nearest (Manhattan) windows of the same attack type, actuators copied. -> {sample: window}"""
+    rnd = random.Random(seed)
+    sensor = []
+    for c in cols:
+        sensor.append(is_sensor(c))
+    groups = {}
+    for s in samples:
+        groups.setdefault(s[2], []).append(s)
+
+    out = {}
+    for t, group in groups.items():
+        rows = []
+        for s in group:
+            flat = []
+            for row in windows[s]:
+                flat += row
+            rows.append(flat)
+        kk = min(k, len(group) - 1)
+        if kk > 0:
+            neighbours = knn_manhattan(rows, kk)
+        for i, s in enumerate(group):
+            base = windows[s]
+            nb = base
+            if kk > 0:
+                nb = windows[group[neighbours[i][rnd.randrange(kk)]]]
+            alpha = rnd.random()
+            window = []
+            for r in range(len(base)):
+                row = []
+                for j in range(len(cols)):
+                    if sensor[j]:
+                        row.append(base[r][j] + alpha * (nb[r][j] - base[r][j]))
+                    else:
+                        row.append(base[r][j])
+                window.append(row)
+            out[("synthetic", len(out), t)] = window
+    return out
+
+
+def _memory_mb(key):
+    """VmRSS (memory now) or VmHWM (peak) of this process in MB."""
+    with open("/proc/self/status") as f:
+        for line in f:
+            if line.startswith(key + ":"):
+                return int(line.split()[1]) / 1024
+    return 0.0
+
+
+def measure_start():
+    """Resets the peak memory of the process (Linux) -> (start time, memory now)."""
+    with open("/proc/self/clear_refs", "w") as f:
+        f.write("5")
+    return time.perf_counter(), _memory_mb("VmRSS")
+
+
+def measure_stop(start):
+    """-> {seconds, mb}: runtime and peak memory above the start (MB) since measure_start."""
+    t0, mb0 = start
+    return {"seconds": time.perf_counter() - t0, "mb": max(_memory_mb("VmHWM") - mb0, 0.0)}
+
+
+def write_rows(path, rows):
+    """[dict] -> CSV with the keys of the first dict as header."""
+    with open(path, "w") as f:
+        f.write(",".join(rows[0]) + "\n")
+        for r in rows:
+            values = []
+            for v in r.values():
+                if isinstance(v, float):
+                    v = f"{v:.6g}"
+                values.append(str(v))
+            f.write(",".join(values) + "\n")
