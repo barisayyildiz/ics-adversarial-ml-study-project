@@ -10,13 +10,14 @@ import argparse
 import os
 
 import common
+from wadi_types import PcaFit, Sample, Windows
 import sheet3_task1 as pca
 import sheet3_task2_features as s3f
 
 OUT = "results/s4_features"
 
 
-def fit_pca(windows, samples, cols, beta):
+def fit_pca(windows: Windows, samples: list[Sample], cols: list[str], beta: float) -> PcaFit:
     """PCA of sheet 3 on all rows of the windows -> (mean, eigenvectors, K)."""
     mean, cov = pca.covariance(common.windows_table(windows, samples, cols))
     values, vectors = pca.jacobi_eigen(cov)
@@ -24,7 +25,7 @@ def fit_pca(windows, samples, cols, beta):
     return mean, vectors, K
 
 
-def pca_features(windows, samples, cols, fitted):
+def pca_features(windows: Windows, samples: list[Sample], cols: list[str], fitted: PcaFit) -> list[list[float]]:
     """Every row projected on the first K eigenvectors, then the mean over the M rows of the window."""
     mean, vectors, K = fitted
     rows = pca.project(common.windows_table(windows, samples, cols), mean, vectors, K)
@@ -39,7 +40,7 @@ def pca_features(windows, samples, cols, fitted):
     return feats
 
 
-def vae_features(windows, samples, model):
+def vae_features(windows: Windows, samples: list[Sample], model) -> list[list[float]]:
     """Encoder mean of the VAE (sheet 3)."""
     x, _ = s3f.to_tensors(windows, samples)
     return s3f.encode(model, x)

@@ -10,6 +10,9 @@ from datetime import datetime, timedelta
 
 import pandas as pd
 
+from wadi_types import (AttackFolds, FeatureFile, NormalFolds, Sample, Split, Table,
+                        Windows, Year)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RAW = os.path.join(HERE, "data", "raw")
 CACHE = os.path.join(HERE, "data", "cache")
@@ -48,7 +51,7 @@ ATTACKS_2017 = [
 
 # =================================================== small helpers
 
-def n_rows(table):
+def n_rows(table: Table) -> int:
     """table -> int, number of rows (seconds)."""
     first_column = next(iter(table.values()))
     return len(first_column)
@@ -129,7 +132,7 @@ def _read_file(year, kind):
     return values, seconds, y.tolist()
 
 
-def load_year(year):
+def load_year(year: int) -> Year:
     """Normal and attack data of one year restricted to the columns both files share and that
     are not completely empty. Missing values are filled with the last valid value (at the start
     of a column: the first valid one).
@@ -172,7 +175,7 @@ def load_year(year):
 
 # =================================================== column groups (same rules as sheet 1)
 
-def is_sensor(col):
+def is_sensor(col: str) -> bool:
     """True for continuous sensors (_PV, ...), False for actuators / control values."""
     c = col.upper()
     return "_PV" in c or "LEAK_DIFF_PRESSURE" in c or "TOTAL_CONS_REQUIRED_FLOW" in c
@@ -340,7 +343,7 @@ def save_csv(table, path, start=datetime(2017, 10, 10)):
 # A sample is one window of M readings: (src, first_row, attack_type). src is "normal" or "attack"
 # (which WADI file), attack_type is -1 for normal windows, otherwise the index of the attack block.
 
-def attack_blocks(y):
+def attack_blocks(y) -> list[tuple[int, int]]:
     """Start and end row of every attack block in the labels; block i is attack type i."""
     blocks = []
     start = None
@@ -355,7 +358,7 @@ def attack_blocks(y):
     return blocks
 
 
-def make_folds(d, M, k, n_normal):
+def make_folds(d: Year, M: int, k: int, n_normal: int) -> tuple[NormalFolds, AttackFolds]:
     """Splits the windows into k folds that are contiguous in time.
     normal_folds[f] is a list of samples, attack_folds[type][f] too (same length for every type and fold)."""
     y = d["attack_y"]
@@ -404,7 +407,7 @@ def make_folds(d, M, k, n_normal):
     return normal_folds, attack_folds
 
 
-def scenario_types(scenario, fold, n_types):
+def scenario_types(scenario: int, fold: int, n_types: int) -> list[int]:
     """Attack types used for training: scenario 1 none, 2 half of them, 3 one (changes with the fold)."""
     if scenario == 1:
         return []
@@ -413,7 +416,8 @@ def scenario_types(scenario, fold, n_types):
     return [fold % n_types]
 
 
-def split(normal_folds, attack_folds, scenario, fold):
+def split(normal_folds: NormalFolds, attack_folds: AttackFolds, scenario: int,
+          fold: int) -> tuple[list[Sample], list[Sample]]:
     """Train and test samples of one cross-validation iteration."""
     train = []
     for f in range(len(normal_folds)):
@@ -439,7 +443,7 @@ def split(normal_folds, attack_folds, scenario, fold):
     return train, test
 
 
-def load_folds(year, M, k, n_normal):
+def load_folds(year: int, M: int, k: int, n_normal: int) -> tuple[Year, NormalFolds, AttackFolds, Windows]:
     """Loads a year, builds the folds and the normalised windows (windows[sample] = M rows).
     Min/max are taken over both files together, some columns (e.g. 2_MCV_007_CO) are almost
     constant in the normal file and would get values above 100 otherwise."""
@@ -468,7 +472,7 @@ def features_dir(root, year, M, k, scenario, source):
     return os.path.join(root, f"{year}_M{M}_k{k}", f"scenario{scenario}", source)
 
 
-def write_features(path, d, samples, feats):
+def write_features(path: str, d: Year, samples: list[Sample], feats: list[list[float]]) -> None:
     """One line per sample: window, source, first_row, time, label, attack_type, f0, f1, ..."""
     with open(path, "w") as f:
         f.write("window,source,first_row,time,label,attack_type," + ",".join(f"f{i}" for i in range(len(feats[0]))) + "\n")
@@ -480,7 +484,7 @@ def write_features(path, d, samples, feats):
                     + ",".join(f"{v:.6g}" for v in x) + "\n")
 
 
-def read_features(path):
+def read_features(path: str) -> FeatureFile:
     """Reads a file of write_features, returns (info, features, labels)."""
     info, x, y = [], [], []
     with open(path) as f:
@@ -493,7 +497,7 @@ def read_features(path):
 
 # ---- sheet 4
 
-def split_val(normal_folds, attack_folds, scenario, fold):
+def split_val(normal_folds: NormalFolds, attack_folds: AttackFolds, scenario: int, fold: int) -> Split:
     """Like split, but fold (fold + 1) % k leaves the training data and becomes the validation set.
     Validation attacks: all types in scenario 1, the training types in scenarios 2 and 3."""
     k = len(normal_folds)
@@ -519,7 +523,7 @@ def split_val(normal_folds, attack_folds, scenario, fold):
     return train, val, test
 
 
-def windows_table(windows, samples, cols):
+def windows_table(windows: Windows, samples: list[Sample], cols: list[str]) -> Table:
     """All rows of the windows one after another -> table {col: array('d')}."""
     table = {}
     for c in cols:
@@ -531,7 +535,8 @@ def windows_table(windows, samples, cols):
     return table
 
 
-def oversample_windows(windows, samples, cols, k=5, seed=0):
+def oversample_windows(windows: Windows, samples: list[Sample], cols: list[str], k: int = 5,
+                       seed: int = 0) -> Windows:
     """Over-sampler of sheet 1 on windows: one synthetic window per sample, sensors interpolated towards one
     of the k nearest (Manhattan) windows of the same attack type, actuators copied. -> {sample: window}"""
     rnd = random.Random(seed)
@@ -581,20 +586,20 @@ def _memory_mb(key):
     return 0.0
 
 
-def measure_start():
+def measure_start() -> tuple[float, float]:
     """Resets the peak memory of the process (Linux) -> (start time, memory now)."""
     with open("/proc/self/clear_refs", "w") as f:
         f.write("5")
     return time.perf_counter(), _memory_mb("VmRSS")
 
 
-def measure_stop(start):
+def measure_stop(start: tuple[float, float]) -> dict[str, float]:
     """-> {seconds, mb}: runtime and peak memory above the start (MB) since measure_start."""
     t0, mb0 = start
     return {"seconds": time.perf_counter() - t0, "mb": max(_memory_mb("VmHWM") - mb0, 0.0)}
 
 
-def write_rows(path, rows):
+def write_rows(path: str, rows: list[dict]) -> None:
     """[dict] -> CSV with the keys of the first dict as header."""
     with open(path, "w") as f:
         f.write(",".join(rows[0]) + "\n")

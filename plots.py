@@ -21,7 +21,7 @@ EXP = "results/s4_experiments"
 FEATURES = "results/s4_features"
 OUT = "results/s4_plots"
 SETTINGS = {"none": "Task 1: real data",
-            "train": "Task 3 a-c: over-sampled training data",
+            "train": "Task 3 a-c + Task 1 e (raw): over-sampled training data",
             "test": "Task 3 d-f: synthetic normal test data"}
 PHASES = ("features", "train", "test")
 
@@ -177,9 +177,9 @@ def venn(ax, sets, names):
 
 
 def plot_venn(exps, out):
-    """Task 1 items: every scenario and feature set (and the statistical methods of d and e)."""
+    """Task 1 a-c: the ML classifiers of every scenario and feature set."""
     for (setting, s, source), es in groups(exps, ["setting", "scenario", "source"]).items():
-        if setting != "none" and source != "raw":
+        if setting != "none" or source == "raw":
             continue
         if len(es) not in (2, 3):
             continue

@@ -16,6 +16,7 @@ import numpy as np
 
 import common
 import sheet3_task2_classify as s3c
+from wadi_types import Params
 
 FEATURES = "results/s4_features"
 OUT = "results/s4_experiments"
@@ -32,7 +33,7 @@ TRAIN = {"none": "train", "train": "train_syn", "test": "train"}
 TEST = {"none": "test", "train": "test", "test": "test_syn"}
 
 
-def fit(clf, params, x, y):
+def fit(clf: str, params: Params, x: list[list[float]], y: list[int]):
     """Pipeline of sheet 3 with params; one-class models only see the normal samples."""
     model = s3c.make(clf)
     model.steps[-1][1].set_params(**params)
@@ -47,7 +48,8 @@ def fit(clf, params, x, y):
     return model
 
 
-def search(clf, x, y, x_val, y_val):
+def search(clf: str, x: list[list[float]], y: list[int], x_val: list[list[float]],
+           y_val: list[int]) -> tuple[Params, float]:
     """Grid search -> (params, f1) with the best F1 on the validation fold."""
     names = list(GRID[clf])
     best = None
@@ -59,7 +61,7 @@ def search(clf, x, y, x_val, y_val):
     return best
 
 
-def importance(model, clf, x, y, seed):
+def importance(model, clf: str, x: list[list[float]], y: list[int], seed: int) -> list[float]:
     """Permutation importance: F1 drop when the values of one feature are shuffled."""
     rnd = random.Random(seed)
     base = s3c.counts(y, s3c.predict(model, clf, x))["f1"]
