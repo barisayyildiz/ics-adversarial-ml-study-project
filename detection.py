@@ -80,13 +80,9 @@ def main(argv=None):
             for i, ((src, first, t), p) in enumerate(zip(test, pred)):
                 f.write(f"{fold + 1},{i},{src},{first + 1},{common.format_seconds(d[src + '_ts'][first])},"
                         f"{int(t >= 0)},{t},{p}\n")
-            # chosen parameter (b or alpha) -> number of sensors
-            grid = {}
-            for m in models:
-                grid[str(m["grid"])] = grid.get(str(m["grid"]), 0) + 1
             m = s3c.counts(y, pred)
-            per_fold.append({"fold": fold + 1, "tau": tau, "params": grid, **m})
-            print(f"fold {fold + 1}/{a.k}: tau {tau:.3f}  params {grid}  test {s3c.line(m)}")
+            per_fold.append({"fold": fold + 1, "tau": tau, **m})
+            print(f"fold {fold + 1}/{a.k}: tau {tau:.3f}  test {s3c.line(m)}")
             all_y += y
             all_pred += pred
 

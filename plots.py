@@ -16,24 +16,25 @@ from matplotlib.patches import Circle
 
 import common
 import sheet3_task2_classify as s3c
+from wadi_types import Errors, Experiment, Groups
 
 EXP = "results/s4_experiments"
 FEATURES = "results/s4_features"
 OUT = "results/s4_plots"
 SETTINGS = {"none": "Task 1: real data",
-            "train": "Task 3 a-c + Task 1 e (raw): over-sampled training data",
+            "train": "Task 3 a-c: over-sampled training data",
             "test": "Task 3 d-f: synthetic normal test data"}
 PHASES = ("features", "train", "test")
 
 
-def read_csv(path):
+def read_csv(path: str) -> list[dict[str, str]]:
     with open(path) as f:
         return list(csv.DictReader(f))
 
 
-def experiments(root):
+def experiments(root: str) -> list[Experiment]:
     """Every experiment folder -> [{setting, scenario, source, clf, path}]."""
-    found = []
+    found: list[Experiment] = []
     for setting in SETTINGS:
         if not os.path.isdir(f"{root}/{setting}"):
             continue
@@ -48,9 +49,9 @@ def experiments(root):
     return found
 
 
-def groups(exps, keys):
+def groups(exps: list[Experiment], keys: list[str]) -> Groups:
     """Experiments grouped by the values of keys -> {(values): [experiments]}."""
-    out = {}
+    out: Groups = {}
     for e in exps:
         key = []
         for k in keys:
@@ -61,7 +62,7 @@ def groups(exps, keys):
 
 # =================================================== Tasks 1 and 3: precision / recall
 
-def plot_scores(exps, out):
+def plot_scores(exps: list[Experiment], out: str):
     rows = []
     for e in exps:
         with open(f"{e['path']}/metrics.json") as f:
@@ -101,7 +102,7 @@ def plot_scores(exps, out):
         save(fig, f"{out}/scores_{setting[0]}.png")
 
 
-def std(values):
+def std(values: list[float]) -> float:
     mean = sum(values) / len(values)
     var = 0.0
     for v in values:
@@ -111,7 +112,7 @@ def std(values):
 
 # =================================================== Task 2 a: feature importance
 
-def plot_importance(exps, out):
+def plot_importance(exps: list[Experiment], out: str):
     """One figure per scenario and feature set, one panel per classifier, most important feature first."""
     for (s, source), es in groups(exps, ["scenario", "source"]).items():
         fig, axes = plt.subplots(1, len(es), figsize=(5 * len(es), 3.5), squeeze=False)
@@ -132,16 +133,16 @@ def plot_importance(exps, out):
 
 # =================================================== Task 2 b: Venn diagrams
 
-def errors(path):
+def errors(path: str) -> Errors:
     """Test windows a classifier got wrong -> {(fold, source, first_row)}."""
-    wrong = set()
+    wrong: Errors = set()
     for r in read_csv(f"{path}/predictions.csv"):
         if r["label"] != r["prediction"]:
             wrong.add((r["fold"], r["source"], r["first_row"]))
     return wrong
 
 
-def venn(ax, sets, names):
+def venn(ax, sets: list[Errors], names: list[str]):
     """Venn diagram of 2 or 3 sets: circles + the number of elements of every region."""
     if len(sets) == 2:
         centres = [(-0.5, 0.0), (0.5, 0.0)]
@@ -158,7 +159,7 @@ def venn(ax, sets, names):
         if cy < 0:
             y = cy - 1.3
         ax.text(cx * 1.6, y, f"{names[i]} ({len(sets[i])})", ha="center", fontsize=9)
-    every = set()
+    every: Errors = set()
     for s in sets:
         every |= s
     for member, (x, y) in regions.items():
@@ -176,14 +177,15 @@ def venn(ax, sets, names):
     ax.axis("off")
 
 
-def plot_venn(exps, out):
-    """Task 1 a-c: the ML classifiers of every scenario and feature set."""
+def plot_venn(exps: list[Experiment], out: str):
+    """Task 1 items: every scenario and feature set (and the statistical methods of d and e)."""
     for (setting, s, source), es in groups(exps, ["setting", "scenario", "source"]).items():
-        if setting != "none" or source == "raw":
+        if setting != "none" and source != "raw":
             continue
         if len(es) not in (2, 3):
             continue
-        sets, names = [], []
+        sets: list[Errors] = []
+        names: list[str] = []
         for e in es:
             sets.append(errors(e["path"]))
             names.append(e["clf"])
@@ -195,7 +197,7 @@ def plot_venn(exps, out):
 
 # =================================================== Task 2 c: runtime and memory
 
-def plot_resources(exps, root_features, out):
+def plot_resources(exps: list[Experiment], root_features: str, out: str):
     """Collects all measurements of Task 1 in one CSV and plots the mean per phase."""
     rows = []
     for e in exps:

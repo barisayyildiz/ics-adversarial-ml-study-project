@@ -3,10 +3,11 @@
 Nothing here changes how the code runs: a TypedDict is a plain dict, an alias is the type itself.
 Read top to bottom, it follows the pipeline:
     load_year -> Year -> make_folds -> Folds -> split_val -> Split -> windows / windows_table
-    -> features.py (FeatureFile) -> classify.py / detection.py (Counts, FoldResult, Metrics).
+    -> features.py (FeatureFile) -> classify.py / detection.py (Counts, FoldResult, Metrics)
+    -> plots.py (Experiment, Groups, Errors).
 """
 from array import array
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 # ---------------------------------------------------------------- raw data (common.load_year)
 
@@ -94,9 +95,11 @@ class Counts(TypedDict):
 
 
 class FoldResult(Counts):
-    """One entry of Metrics["folds"]. classify.py adds val_f1, detection.py adds tau."""
+    """One entry of Metrics["folds"]."""
     fold: int                     # 1 .. k
-    params: dict                  # classify: chosen hyper-parameters; detection: {grid value: number of columns}
+    params: NotRequired[Params]   # classify.py: chosen hyper-parameters
+    val_f1: NotRequired[float]    # classify.py: F1 of params on the validation fold
+    tau: NotRequired[float]       # detection.py: threshold of the fused score
 
 
 class Metrics(TypedDict):
@@ -115,3 +118,21 @@ class Resource(TypedDict):
     phase: str                    # "features" / "train" / "test"
     seconds: float
     mb: float                     # peak memory above the start
+
+
+class Experiment(TypedDict):
+    """plots.experiments(root): one folder <setting>/scenario<s>_<source>_<clf>/ of results/s4_experiments."""
+    setting: str                  # "none" (Task 1) / "train" (Task 1 e, 3 a-c) / "test" (Task 3 d-f)
+    scenario: int                 # 1 / 2 / 3
+    source: str                   # "pca_beta0.895", "vae_dense_relu" or "raw" (same as Metrics["features"])
+    clf: str                      # classifier or "cusum" / "ewma"
+    path: str                     # the experiment folder
+    metrics: NotRequired[Metrics] # metrics.json, added by plots.plot_scores
+
+
+Groups = dict[tuple, list[Experiment]]
+"""plots.groups(exps, keys) -> {(values of keys): experiments with these values},
+e.g. keys ["scenario", "source"] -> {(1, "pca_beta0.895"): [ocsvm, elliptic, lof], ...}"""
+
+Errors = set[tuple[str, str, str]]
+"""plots.errors(path): test windows with prediction != label -> {(fold, source, first_row)} (strings of the CSV)."""
