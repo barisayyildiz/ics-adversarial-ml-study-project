@@ -1,5 +1,7 @@
 # Study Project – Part IV: Comparison of Detection Methods (WADI)
 
+Results (`results/`) and logs (`logs/`) of the 2017 and 2019 runs: https://www.b-tu.de/owncloud/s/jr8s5MFL7C8P6sC
+
 ## Setup
 
 ```
