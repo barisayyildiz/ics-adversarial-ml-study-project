@@ -69,17 +69,17 @@ fold and test window), `metrics.json` (chosen parameters, precision / recall per
 
 ### **Comparison Across Scenarios (1-3) using WADI 2017**
 
-| Setting | Scenario | Mean Precision | Mean Recall | Mean F1 | Best F1 (Model & Features) | Core Error Pattern |
+| Setting | Scenario | Mean Precision | Mean Recall | Mean F1 | Best F1 (Model & Features) | Core Error Pattern |
 | :---- | :---- | :---- | :---- | :---- | :---- | :---- |
-| Task 1a,1d | **1**  | 0.222 | 0.339 | 0.231 | 0.444 (raw \+ cusum) | High false positives ; moderate recall |
+| Task 1a,1d | **1**  | 0.222 | 0.339 | 0.231 | 0.444 (raw \+ cusum) | High false positives ; moderate recall |
 | Task 1b | **2** | 0.760 | 0.464 | **0.574** | **0.619** (vae\_dense\_relu \+ svm) | Strong precision/F1 balance; recall near \~0.40–0.50 |
 | Task 1c | **3** | **0.805** | 0.059 | 0.109 | 0.130 (pca\_beta0.895 \+ knn) | Very high precision, near-zero recall  |
-| Task 3a–c, 1e | **1** | 0.210 | 0.367 | 0.223 | 0.368 (raw \+ cusum) | Slight recall gain on several models, but high fp persists |
-| Task 3a–c | **2** | 0.773 | 0.455 | 0.570 | 0.613 (vae\_dense\_relu \+ svm) | Very close to none in f1 |
-| Task 3a–c | **3** | 0.797 | 0.054 | 0.100 | 0.122 (pca\_beta0.895 \+ svm) | Severe false negatives on unseen attacks |
-| Task 3d–f | **1** | 0.171 | 0.326 | 0.210 | 0.309 (pca\_beta0.895 \+ elliptic) | Slightly lowers fp on some PCA/VAE models, but recall is unchanged |
-| Task 3d–f | **2** | 0.795 | 0.464 | **0.583** | **0.629** (vae\_dense\_relu \+ svm) | Slightly fewer false positives than none |
-| Task 3d–f | **3** | 0.798 | 0.059 | 0.109 | 0.131 (pca\_beta0.895 \+ knn) | Recall is identical to none; precision stays high |
+| Task 3a–c, 1e | **1** | 0.210 | 0.367 | 0.223 | 0.368 (raw \+ cusum) | Slight recall gain on several models, but high fp persists |
+| Task 3a–c | **2** | 0.773 | 0.455 | 0.570 | 0.613 (vae\_dense\_relu \+ svm) | Very close to none in f1 |
+| Task 3a–c | **3** | 0.797 | 0.054 | 0.100 | 0.122 (pca\_beta0.895 \+ svm) | Severe false negatives on unseen attacks |
+| Task 3d–f | **1** | 0.171 | 0.326 | 0.210 | 0.309 (pca\_beta0.895 \+ elliptic) | Slightly lowers fp on some PCA/VAE models, but recall is unchanged |
+| Task 3d–f | **2** | 0.795 | 0.464 | **0.583** | **0.629** (vae\_dense\_relu \+ svm) | Slightly fewer false positives than none |
+| Task 3d–f | **3** | 0.798 | 0.059 | 0.109 | 0.131 (pca\_beta0.895 \+ knn) | Recall is identical to none; precision stays high |
 
 * **Scenario 1 (No attacks in training):** Training only on normal windows forces models to infer deviations without seeing attack signatures, resulting in many false alarms on unseen normal variations and mean F1 of **0.231**
 
@@ -105,7 +105,7 @@ VAE:
 
 
 ### **Comparison of Classification Models and Statistical Methods**
-#### **Scenario 1 Classify Models and Statistical Methods** (**ocsvm**,** elliptic**,** lof**,** cusum**,** ewma**)
+#### **Scenario 1 Classify Models and Statistical Methods** (ocsvm, elliptic, lof, cusum, ewma)
 
 * cusum **(Statistical):** Best in Scenario 1 \- High precision and moderate recall, yielding the top Scenario 1 F1 (**0.444**)   
 * ewma **(Statistical):** Higher recall than cusum, but heavy false positives pull precision down and F1 down   
@@ -113,11 +113,11 @@ VAE:
 * ocsvm **(Class ML):** Strongest recall among Scenario 1 ML models on VAE but high false-positive counts limit F1  
 * lof **(Class ML):** Lowest overall F1 in Scenario 1, driven by severe false positives 
 
-#### **Scenarios 2 & 3 Classify Models** (**svm**,** rf**,** knn**)
+#### **Scenarios 2 & 3 Classify Models** (svm, rf, knn)
 
-* svm**:** Top F1 in Scenario 2 across all three settings when paired with VAE and competitive on PCA  
-* knn**:** Highest recall in Scenario 2 on PCA and strong F1 on VAE though with more false positives than rf or svm on PCA  
-* rf**:** High precision across Scenarios 2 and 3—reaching **1.000** precision on PCA in Scenario 3 and strong Scenario 2 VAE F1, with slightly lower recall than knn and svm
+* **svm**: Top F1 in Scenario 2 across all three settings when paired with VAE and competitive on PCA  
+* **knn**: Highest recall in Scenario 2 on PCA and strong F1 on VAE though with more false positives than rf or svm on PCA  
+* **rf**: High precision across Scenarios 2 and 3—reaching **1.000** precision on PCA in Scenario 3 and strong Scenario 2 VAE F1, with slightly lower recall than knn and svm
 
 
 ### **Impact of Synthetic Training and Testing Data**
