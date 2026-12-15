@@ -213,3 +213,32 @@ VAE:
 
   * **test phase:**   
     Negligible additional peak memory during inference.
+
+## WADI 2019 compared to WADI 2017
+
+Same pipeline (`./run_all.sh 2019`), results in `results/s4_plots/2019_M5_k8/`. Mean F1 as in the table above
+(Scenario 1 of `test` only covers the one-class models).
+
+| Setting | Scenario | Mean F1 2017 | Mean F1 2019 | Best F1 2019 (Model & Features) |
+| :---- | :---- | :---- | :---- | :---- |
+| none | 1 | 0.230 | 0.226 | 0.493 (raw \+ cusum) |
+| none | 2 | 0.580 | 0.499 | 0.522 (vae\_dense\_relu \+ rf) |
+| none | 3 | 0.111 | 0.111 | 0.124 (pca\_beta0.895 \+ svm) |
+| train | 1 | 0.223 | 0.212 | 0.438 (raw \+ cusum) |
+| train | 2 | 0.573 | 0.491 | 0.522 (vae\_dense\_relu \+ rf) |
+| train | 3 | 0.104 | 0.108 | 0.117 (pca\_beta0.895 \+ svm) |
+| test | 1 | 0.209 | 0.155 | 0.221 (pca\_beta0.895 \+ elliptic) |
+| test | 2 | 0.589 | 0.504 | 0.529 (vae\_dense\_relu \+ rf) |
+| test | 3 | 0.111 | 0.111 | 0.124 (pca\_beta0.895 \+ svm) |
+
+* **Statistical methods do better on 2019:** cusum stays the best Scenario 1 method (F1 0.444 → 0.493), and ewma
+  improves the most (0.199 → 0.444) because it makes far fewer false positives (663 → 162).
+* **One-class ML models do worse on 2019:** Scenario 1 F1 drops to 0.11–0.18 (2017: 0.14–0.26), with VAE the weakest
+  (~0.12). The mean over Scenario 1 hardly changes only because cusum and ewma compensate.
+* **Scenario 2 loses ~0.08 F1:** recall is similar (0.42–0.46), but there are about twice as many false positives
+  (PCA 70–89, VAE 53–80 vs. 33–61 and 20–35 in 2017). VAE is still better than PCA, and rf is the best model in all three settings.
+* **Scenario 3 is unchanged:** recall stays around 0.06 with high precision, so generalization to unseen attack types
+  is the bottleneck in both years.
+* **Synthetic data:** over-sampled training data again costs little F1 overall, but on the Scenario 1 PCA models it
+  raises the false positives of elliptic (306 → 649) and ocsvm (580 → 728). Synthetic normal test windows again
+  lower the false positives (Scenario 1 one-class mean F1 0.145 → 0.155), with recall unchanged.
